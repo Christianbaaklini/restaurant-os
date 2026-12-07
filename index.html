@@ -670,3 +670,105 @@
 
 </body>
 </html>
+/* ==========================================
+   FINAL FIX — LOGIN SCREEN LAYOUT
+========================================== */
+
+#authScreen {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9999 !important;
+
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+
+    width: 100% !important;
+    min-height: 100vh !important;
+    padding: 90px 20px 70px !important;
+
+    overflow-y: auto !important;
+
+    background:
+        radial-gradient(
+            ellipse at 15% 10%,
+            rgba(198, 166, 107, 0.16),
+            transparent 38%
+        ),
+        radial-gradient(
+            ellipse at 90% 90%,
+            rgba(115, 126, 88, 0.15),
+            transparent 40%
+        ),
+        #f5f3ed !important;
+}
+
+/* RestaurantOS branding */
+#authScreen .auth-brand {
+    position: absolute;
+    top: 35px;
+    left: 50%;
+    transform: translateX(-50%);
+
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    width: max-content;
+}
+
+/* Login card */
+#authScreen .auth-container {
+    position: relative;
+    z-index: 2;
+
+    width: min(460px, 100%);
+    margin: auto;
+
+    background: #ffffff !important;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+
+    box-shadow: 0 20px 60px rgba(40, 43, 32, 0.10);
+}
+
+/* Copyright */
+#authScreen .auth-footer {
+    position: absolute;
+    bottom: 22px;
+    left: 0;
+
+    width: 100%;
+    padding: 10px 15px;
+
+    color: var(--muted);
+    text-align: center;
+    font-size: 10px;
+}
+
+/* Keep dashboard hidden until authentication */
+#appShell[hidden],
+#onboardingScreen[hidden],
+#authScreen[hidden] {
+    display: none !important;
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+    #authScreen {
+        padding: 85px 16px 65px !important;
+    }
+
+    #authScreen .auth-brand {
+        top: 22px;
+    }
+
+    #authScreen .auth-footer {
+        bottom: 10px;
+    }
+
+    #authScreen .auth-container {
+        padding: 28px 22px;
+    }
+}
