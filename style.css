@@ -300,3 +300,25 @@
     }
 
 }
+/* FIX: Make onboarding form text readable */
+#onboardingScreen input,
+#onboardingScreen textarea,
+#onboardingScreen select,
+#authScreen input {
+    color: #f1f0ec !important;
+    background-color: #1b2029 !important;
+    caret-color: #d6ad70;
+    -webkit-text-fill-color: #f1f0ec !important;
+}
+
+#onboardingScreen input::placeholder,
+#onboardingScreen textarea::placeholder,
+#authScreen input::placeholder {
+    color: #858d9a !important;
+    opacity: 1;
+}
+
+#onboardingScreen select option {
+    color: #f1f0ec;
+    background: #1b2029;
+}
