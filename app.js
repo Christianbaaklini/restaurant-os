@@ -587,6 +587,7 @@ function showModule() {
 document.querySelectorAll(".nav-item[data-page]").forEach(button => {
     button.addEventListener("click", async () => {
         const page = button.dataset.page;
+
         document.querySelectorAll(".nav-item[data-page]").forEach(item => {
             item.classList.toggle("active", item === button);
         });
@@ -598,9 +599,15 @@ document.querySelectorAll(".nav-item[data-page]").forEach(button => {
 
         if (page === "Overview") {
             showOverview();
+
         } else if (page === "Menu") {
             showModule();
             await loadMenu();
+
+        } else if (page === "Orders") {
+            showModule();
+            await loadOrdersPage();
+
         } else {
             showModule();
             moduleContainer.innerHTML = `
