@@ -259,13 +259,22 @@ function renderRevenueChart(days, orders) {
         const y = baseline - (value / maxValue) * chartHeight;
         return [x, y];
     });
-    const linePath = points.map((point, index) => `${index ? "L" : "M"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(" ");
-    const areaPath = `${linePath} L650 ${baseline} L0 ${baseline} Z`;
+   const linePath = points.map((point, index) =>
+    `${index ? "L" : "M"}${point[0].toFixed(1)} ${point[1].toFixed(1)}`
+).join(" ");
 
-    const line = svg.querySelector(".chart-line");
-    const area = svg.querySelector(".chart-area");
-    if (line) line.setAttribute("d", linePath || `M0 ${baseline} L650 ${baseline}`);
-    if (area) area.setAttribute("d", areaPath || `M0 ${baseline} L650 ${baseline} Z`);
+const line = svg.querySelector(".chart-line");
+const area = svg.querySelector(".chart-area");
+
+if (line) {
+    line.setAttribute("d", linePath || `M0 ${baseline} L650 ${baseline}`);
+    line.style.display = "block";
+    line.style.fill = "none";
+}
+
+if (area) {
+    area.style.display = "none";
+}
 
     const summary = document.querySelector(".chart-summary");
     if (summary) {
