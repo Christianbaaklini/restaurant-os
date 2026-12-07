@@ -1,6 +1,6 @@
 /* ==========================================
    RESTAURANTOS — APPLICATION
-   Authentication + Dashboard + Menu
+   Authentication + Dashboard + Menu + Analytics
 ========================================== */
 
 // SUPABASE CONFIGURATION
@@ -9,6 +9,7 @@ const SUPABASE_KEY = "sb_publishable_kEDovf45Qr906vOXXPzpNw_2OzUtSe6";
 
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
 
 // DOM ELEMENTS
 const authScreen = document.getElementById("authScreen");
@@ -23,6 +24,7 @@ const authMessage = document.getElementById("authMessage");
 const onboardingMessage = document.getElementById("onboardingMessage");
 const pageContent = document.querySelector(".page-content");
 
+
 // APPLICATION STATE
 let currentUser = null;
 let currentRestaurant = null;
@@ -35,6 +37,8 @@ let menuSearch = "";
 let menuCategoryFilter = "all";
 let menuAvailabilityFilter = "all";
 let editingMenuItem = null;
+
+let revenueOrders = [];
 
 
 // ==========================================
@@ -103,6 +107,380 @@ function asTextList(value) {
 
 
 // ==========================================
+// REAL DASHBOARD ANALYTICS
+// ==========================================
+
+function getSelectedRevenueDays() {
+    const select = document.getElementById("revenueRange");
+
+    return select?.selectedIndex === 1 ? 30 : 7;
+}
+
+
+function getTodayStart() {
+    const now = new Date();
+
+    return new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate()
+    );
+}
+
+
+function isExcludedOrder(order) {
+    const status = String(order.status || "").toLowerCase();
+
+    return [
+        "cancelled",
+        "canceled",
+        "refunded"
+    ].includes(status);
+}
+
+
+// Fetch all orders for the selected period
+async function fetchRevenueOrders(days) {
+    if (!currentRestaurant) return [];
+
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days + 1);
+    startDate.setHours(0, 0, 0, 0);
+
+    let allOrders = [];
+    let start = 0;
+    const pageSize = 1000;
+
+    while (true) {
+        const { data, error } = await db
+            .from("orders")
+            .select("id, order_number, total_amount, created_at, status")
+            .eq("restaurant_id", currentRestaurant.id)
+            .gte("created_at", startDate.toISOString())
+            .order("created_at", { ascending: true })
+            .range(start, start + pageSize - 1);
+
+        if (error) throw error;
+
+        allOrders = allOrders.concat(data || []);
+
+        if (!data || data.length < pageSize) break;
+
+        start += pageSize;
+    }
+
+    return allOrders.filter(order => !isExcludedOrder(order));
+}
+
+
+// Load revenue analytics
+async function loadRevenueAnalytics() {
+    if (!currentRestaurant) return;
+
+    const chart = document.querySelector(".revenue-chart");
+
+    if (!chart) return;
+
+    chart.style.opacity = "0.5";
+
+    try {
+        const days = getSelectedRevenueDays();
+
+        revenueOrders = await fetchRevenueOrders(days);
+
+        renderRevenueChart(days);
+
+    } catch (error) {
+        console.error("Revenue analytics error:", error);
+
+        notify("Unable to load revenue: " + error.message);
+
+    } finally {
+        chart.style.opacity = "1";
+    }
+}
+
+
+// Render revenue graph
+function renderRevenueChart(days) {
+    const chart = document.querySelector(".revenue-chart");
+
+    if (!chart) return;
+
+    const start = new Date();
+    start.setDate(start.getDate() - days + 1);
+    start.setHours(0, 0, 0, 0);
+
+    const buckets = Array(days).fill(0);
+
+    revenueOrders.forEach(order => {
+        const date = new Date(order.created_at);
+
+        const orderDay = new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate()
+        );
+
+        const index = Math.round(
+            (orderDay.getTime() - start.getTime()) / 86400000
+        );
+
+        if (index >= 0 && index < days) {
+            buckets[index] += Number(order.total_amount || 0);
+        }
+    });
+
+    const totalRevenue = revenueOrders.reduce(
+        (sum, order) => sum + Number(order.total_amount || 0),
+        0
+    );
+
+    const maxValue = Math.max(...buckets, 1);
+
+    const chartWidth = 650;
+    const bottom = 185;
+    const chartHeight = 165;
+
+    const points = buckets.map((value, index) => {
+        const x = index * chartWidth / Math.max(days - 1, 1);
+
+        const y = bottom - (value / maxValue) * chartHeight;
+
+        return { x, y };
+    });
+
+    const linePath = points.map((point, index) =>
+        `${index === 0 ? "M" : "L"}${point.x.toFixed(1)} ${point.y.toFixed(1)}`
+    ).join(" ");
+
+    const areaPath =
+        `${linePath} L${chartWidth} ${bottom} L0 ${bottom} Z`;
+
+    const line = chart.querySelector(".chart-line");
+    const area = chart.querySelector(".chart-area");
+
+    if (line) line.setAttribute("d", linePath);
+    if (area) area.setAttribute("d", areaPath);
+
+
+    // Update chart summary
+    const summary = document.querySelector(".chart-summary");
+
+    if (summary) {
+        const strong = summary.querySelector("strong");
+        const trend = summary.querySelector(".trend");
+        const small = summary.querySelector("small");
+
+        if (strong) strong.textContent = formatPrice(totalRevenue);
+
+        if (trend) {
+            trend.textContent = revenueOrders.length
+                ? `${revenueOrders.length} orders`
+                : "—";
+        }
+
+        if (small) {
+            small.textContent = `Revenue for the last ${days} days`;
+        }
+    }
+
+
+    // Update Y-axis values
+    const yLabels = document.querySelector(".y-labels");
+
+    if (yLabels) {
+        const steps = [1, 2 / 3, 1 / 3, 0];
+
+        yLabels.innerHTML = steps.map(step => `
+            <span>${formatPrice(maxValue * step)}</span>
+        `).join("");
+    }
+
+
+    // Update X-axis labels
+    const xLabels = document.querySelector(".x-labels");
+
+    if (xLabels) {
+        const positions = days === 7
+            ? [0, 1, 2, 3, 4, 5, 6]
+            : [0, 4, 9, 14, 19, 24, 29];
+
+        xLabels.innerHTML = positions.map(index => {
+            const date = new Date(start);
+            date.setDate(start.getDate() + index);
+
+            return `<span>${date.toLocaleDateString("en", {
+                weekday: "short"
+            })}</span>`;
+        }).join("");
+    }
+}
+
+
+// ==========================================
+// DASHBOARD STATISTICS
+// ==========================================
+
+async function loadDashboardStats() {
+    if (!currentRestaurant) return;
+
+    try {
+        const todayStart = getTodayStart();
+
+        const { data, error } = await db
+            .from("orders")
+            .select("id, total_amount, created_at, status")
+            .eq("restaurant_id", currentRestaurant.id)
+            .gte("created_at", todayStart.toISOString())
+            .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        const orders = (data || []).filter(order => !isExcludedOrder(order));
+
+        const revenue = orders.reduce(
+            (sum, order) => sum + Number(order.total_amount || 0),
+            0
+        );
+
+        const orderCount = orders.length;
+
+        const averageOrder = orderCount
+            ? revenue / orderCount
+            : 0;
+
+        const cards = document.querySelectorAll(".stats-grid .stat-card");
+
+        if (cards[0]) {
+            cards[0].querySelector(".stat-value").textContent =
+                formatPrice(revenue);
+        }
+
+        if (cards[1]) {
+            cards[1].querySelector(".stat-value").textContent =
+                orderCount;
+        }
+
+        if (cards[2]) {
+            cards[2].querySelector(".stat-value").textContent =
+                formatPrice(averageOrder);
+        }
+
+        if (cards[0]) {
+            cards[0].querySelector(".stat-foot span:last-child").textContent =
+                "Revenue today";
+        }
+
+        if (cards[1]) {
+            cards[1].querySelector(".stat-foot span:last-child").textContent =
+                "Orders today";
+        }
+
+        if (cards[2]) {
+            cards[2].querySelector(".stat-foot span:last-child").textContent =
+                "Average today";
+        }
+
+    } catch (error) {
+        console.error("Dashboard statistics error:", error);
+        notify("Unable to load dashboard statistics.");
+    }
+}
+
+
+// ==========================================
+// RECENT ORDERS
+// ==========================================
+
+async function loadRecentOrders() {
+    if (!currentRestaurant) return;
+
+    const tbody = document.getElementById("ordersBody");
+
+    if (!tbody) return;
+
+    try {
+        const { data: orders, error } = await db
+            .from("orders")
+            .select("id, order_number, total_amount, status, created_at")
+            .eq("restaurant_id", currentRestaurant.id)
+            .order("created_at", { ascending: false })
+            .limit(5);
+
+        if (error) throw error;
+
+        if (!orders || !orders.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5">No orders yet. Your orders will appear here.</td>
+                </tr>
+            `;
+            return;
+        }
+
+        const orderIds = orders.map(order => order.id);
+
+        const { data: items, error: itemsError } = await db
+            .from("order_items")
+            .select("order_id, item_name, quantity")
+            .in("order_id", orderIds);
+
+        if (itemsError) throw itemsError;
+
+        tbody.innerHTML = orders.map(order => {
+            const orderItems = (items || []).filter(
+                item => item.order_id === order.id
+            );
+
+            const itemNames = orderItems.length
+                ? orderItems.map(item =>
+                    `${escapeHTML(item.item_name)} × ${Number(item.quantity || 1)}`
+                ).join(", ")
+                : "—";
+
+            const status = String(order.status || "Pending");
+
+            const orderNumber = order.order_number ?? "—";
+
+            return `
+                <tr>
+                    <td>#${escapeHTML(orderNumber)}</td>
+                    <td>${itemNames}</td>
+                    <td>—</td>
+                    <td>${formatPrice(order.total_amount)}</td>
+                    <td>
+                        <span class="order-status">
+                            ${escapeHTML(status)}
+                        </span>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+
+    } catch (error) {
+        console.error("Recent orders error:", error);
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5">Unable to load recent orders.</td>
+            </tr>
+        `;
+    }
+}
+
+
+// Load all overview data
+async function loadDashboardData() {
+    await Promise.all([
+        loadRevenueAnalytics(),
+        loadDashboardStats(),
+        loadRecentOrders()
+    ]);
+}
+
+
+// ==========================================
 // AUTHENTICATION
 // ==========================================
 
@@ -119,6 +497,7 @@ document.getElementById("showSignup").addEventListener("click", () => {
 
     showAuthMessage("");
 });
+
 
 // SWITCH TO LOGIN
 document.getElementById("showLogin").addEventListener("click", () => {
@@ -392,6 +771,8 @@ function openDashboard() {
 
     showOverview();
 
+    loadDashboardData();
+
     notify(`Welcome to ${restaurantName}.`);
 }
 
@@ -414,6 +795,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
     menuSearch = "";
     menuCategoryFilter = "all";
     menuAvailabilityFilter = "all";
+    revenueOrders = [];
 
     loginForm.reset();
     signupForm.reset();
@@ -529,6 +911,7 @@ document.querySelectorAll(".nav-item[data-page]").forEach(button => {
 
         if (page === "Overview") {
             showOverview();
+            loadDashboardData();
 
         } else if (page === "Menu") {
             showModule();
@@ -1386,7 +1769,6 @@ async function saveMenuItem(event) {
 
     const button = document.getElementById("saveMenuItemBtn");
 
-    // Keep a reference before closing the modal.
     const itemBeingEdited = editingMenuItem;
 
     const name = document.getElementById("itemName").value.trim();
@@ -1570,9 +1952,12 @@ document.getElementById("exploreBtn").addEventListener("click", () => {
     document.querySelector('.nav-item[data-page="AI Waiter"]').click();
 });
 
-document.getElementById("revenueRange").addEventListener("change", event => {
-    notify(`Selected range: ${event.target.value}`);
+
+// REVENUE RANGE
+document.getElementById("revenueRange").addEventListener("change", () => {
+    loadRevenueAnalytics();
 });
+
 
 document.querySelector(".restaurant-switcher").addEventListener("click", () => {
     notify("Multiple restaurant switching is coming soon.");
