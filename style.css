@@ -2008,3 +2008,179 @@ select:focus-visible {
         transition-duration: 0.01ms !important;
     }
 }
+/* ==========================================
+   17. LOGIN SCREEN FIX
+========================================== */
+
+/* Keep the login screen completely separate
+   from the dashboard behind it. */
+
+#authScreen:not([hidden]),
+#onboardingScreen:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    width: 100%;
+    height: 100%;
+    min-height: 100vh;
+    overflow-y: auto;
+    isolation: isolate;
+    background:
+        radial-gradient(
+            ellipse at 15% 10%,
+            rgba(198, 166, 107, 0.16),
+            transparent 38%
+        ),
+        radial-gradient(
+            ellipse at 90% 90%,
+            rgba(115, 126, 88, 0.15),
+            transparent 40%
+        ),
+        #f5f3ed;
+}
+
+#authScreen[hidden],
+#onboardingScreen[hidden],
+#appShell[hidden] {
+    display: none !important;
+}
+
+.auth-container,
+.onboarding-container {
+    position: relative;
+    z-index: 1;
+    background: #ffffff;
+    box-shadow: 0 25px 80px rgba(40, 43, 32, 0.12);
+}
+
+
+/* ==========================================
+   18. REVENUE ANALYTICS GRAPH
+========================================== */
+
+.revenue-chart {
+    display: block;
+    width: 100%;
+    height: 230px;
+    overflow: visible;
+    margin-top: 15px;
+}
+
+.revenue-chart .gridline {
+    fill: none;
+    stroke: #e9e7df;
+    stroke-width: 1;
+    stroke-dasharray: 4 5;
+}
+
+.revenue-chart .chart-area {
+    fill: url(#areaFill);
+    stroke: none;
+}
+
+.revenue-chart .chart-line {
+    fill: none;
+    stroke: #737e58;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.revenue-chart .chart-dot {
+    fill: #ffffff;
+    stroke: #737e58;
+    stroke-width: 3;
+}
+
+.revenue-chart text {
+    fill: #858779;
+    font-family: "Manrope", Arial, sans-serif;
+    font-size: 10px;
+}
+
+.chart-labels {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 4px 0;
+    color: #858779;
+    font-size: 10px;
+}
+
+.chart-container {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.chart-container svg {
+    max-width: 100%;
+}
+
+
+/* ==========================================
+   19. ANALYTICS PANEL POLISH
+========================================== */
+
+.panel {
+    transition:
+        box-shadow 0.25s ease,
+        border-color 0.25s ease;
+}
+
+.panel:hover {
+    border-color: #dedbcf;
+    box-shadow: 0 8px 25px rgba(40, 43, 32, 0.065);
+}
+
+.panel-heading select {
+    min-height: 34px;
+    padding: 0 30px 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #ffffff;
+    color: var(--text-soft);
+    font-size: 10px;
+    outline: none;
+    cursor: pointer;
+}
+
+.panel-heading select:focus {
+    border-color: var(--olive);
+}
+
+
+/* ==========================================
+   20. SCREEN TRANSITIONS
+========================================== */
+
+#authScreen:not([hidden]) .auth-container,
+#onboardingScreen:not([hidden]) .onboarding-container {
+    animation: screenFadeIn 0.35s ease both;
+}
+
+@keyframes screenFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
+/* ==========================================
+   21. RESPONSIVE GRAPH
+========================================== */
+
+@media (max-width: 700px) {
+    .revenue-chart {
+        height: 190px;
+    }
+
+    .chart-labels {
+        font-size: 9px;
+    }
+}
