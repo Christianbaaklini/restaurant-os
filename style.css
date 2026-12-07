@@ -2318,3 +2318,41 @@ body:not(.logged-in) footer {
         gap: 3px;
     }
 }
+/* FIX: Revenue chart y-axis labels */
+.revenue-panel .chart-wrap {
+    display: grid !important;
+    grid-template-columns: 48px minmax(0, 1fr) !important;
+    column-gap: 12px;
+    align-items: stretch;
+    width: 100%;
+    overflow: hidden;
+}
+
+.revenue-panel .y-labels {
+    position: static !important;
+    grid-column: 1;
+    grid-row: 1;
+    display: flex !important;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 8px 0 24px;
+    margin: 0;
+    width: 48px;
+    text-align: right;
+    transform: none !important;
+}
+
+.revenue-panel .revenue-chart {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100% !important;
+    min-width: 0;
+    display: block;
+}
+
+.revenue-panel .x-labels {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+}
