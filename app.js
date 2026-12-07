@@ -628,7 +628,7 @@ document.querySelectorAll("[data-goto]").forEach(button => {
         if (target) target.click();
     });
 });
-
+await loadOrdersPage();
 // MENU DATA
 async function loadMenu() {
     if (!currentRestaurant) return;
