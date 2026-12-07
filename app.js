@@ -3,21 +3,14 @@
    Authentication + Dashboard + Menu
 ========================================== */
 
-// ==========================================
 // SUPABASE CONFIGURATION
-// ==========================================
-
 const SUPABASE_URL = "https://ojsmfzrgvdqrbdrgrwnm.supabase.co";
 const SUPABASE_KEY = "sb_publishable_kEDovf45Qr906vOXXPzpNw_2OzUtSe6";
 
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-
-// ==========================================
 // DOM ELEMENTS
-// ==========================================
-
 const authScreen = document.getElementById("authScreen");
 const onboardingScreen = document.getElementById("onboardingScreen");
 const appShell = document.getElementById("appShell");
@@ -28,9 +21,9 @@ const restaurantForm = document.getElementById("restaurantForm");
 
 const authMessage = document.getElementById("authMessage");
 const onboardingMessage = document.getElementById("onboardingMessage");
-
 const pageContent = document.querySelector(".page-content");
 
+// APPLICATION STATE
 let currentUser = null;
 let currentRestaurant = null;
 let currentRole = null;
@@ -40,16 +33,16 @@ let menuItems = [];
 let menuCategories = [];
 let menuSearch = "";
 let menuCategoryFilter = "all";
+let menuAvailabilityFilter = "all";
 let editingMenuItem = null;
 
 
 // ==========================================
-// NOTIFICATIONS
+// GENERAL HELPERS
 // ==========================================
 
 function notify(message) {
     const toast = document.getElementById("toast");
-
     if (!toast) return;
 
     toast.textContent = message;
@@ -61,11 +54,6 @@ function notify(message) {
         toast.classList.remove("show");
     }, 2600);
 }
-
-
-// ==========================================
-// SCREEN MANAGEMENT
-// ==========================================
 
 function showScreen(screen) {
     authScreen.hidden = screen !== "auth";
@@ -83,13 +71,43 @@ function showOnboardingMessage(message, isError = false) {
     onboardingMessage.style.color = isError ? "#ff7777" : "#d6ad70";
 }
 
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[character]);
+}
+
+function formatPrice(price) {
+    const currency = currentRestaurant?.currency || "USD";
+
+    try {
+        return new Intl.NumberFormat("en", {
+            style: "currency",
+            currency,
+            maximumFractionDigits: 2
+        }).format(Number(price || 0));
+    } catch {
+        return `${Number(price || 0).toFixed(2)} ${currency}`;
+    }
+}
+
+function asTextList(value) {
+    if (Array.isArray(value)) return value.join(", ");
+    if (typeof value === "string") return value;
+    return "";
+}
+
 
 // ==========================================
-// AUTH FORM SWITCHING
+// AUTHENTICATION
 // ==========================================
 
+// SWITCH TO SIGNUP
 document.getElementById("showSignup").addEventListener("click", () => {
-
     loginForm.hidden = true;
     signupForm.hidden = false;
 
@@ -102,9 +120,8 @@ document.getElementById("showSignup").addEventListener("click", () => {
     showAuthMessage("");
 });
 
-
+// SWITCH TO LOGIN
 document.getElementById("showLogin").addEventListener("click", () => {
-
     signupForm.hidden = true;
     loginForm.hidden = false;
 
@@ -118,12 +135,8 @@ document.getElementById("showLogin").addEventListener("click", () => {
 });
 
 
-// ==========================================
-// SIGN UP
-// ==========================================
-
-signupForm.addEventListener("submit", async (event) => {
-
+// SIGNUP
+signupForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const button = signupForm.querySelector("button[type='submit']");
@@ -133,17 +146,18 @@ signupForm.addEventListener("submit", async (event) => {
     const password = document.getElementById("signupPassword").value;
 
     if (password.length < 8) {
-        showAuthMessage("Your password must contain at least 8 characters.", true);
+        showAuthMessage(
+            "Your password must contain at least 8 characters.",
+            true
+        );
         return;
     }
 
     button.disabled = true;
     button.textContent = "Creating account...";
-
     showAuthMessage("");
 
     try {
-
         const { data, error } = await db.auth.signUp({
             email,
             password,
@@ -157,37 +171,27 @@ signupForm.addEventListener("submit", async (event) => {
         if (error) throw error;
 
         if (data.session) {
-
             currentUser = data.user;
             await loadWorkspace();
-
         } else {
-
             showAuthMessage(
                 "Account created! Check your email to confirm your account, then sign in."
             );
-
             signupForm.reset();
         }
 
     } catch (error) {
-
         showAuthMessage(error.message, true);
 
     } finally {
-
         button.disabled = false;
         button.innerHTML = 'Create account <span>→</span>';
     }
 });
 
 
-// ==========================================
 // LOGIN
-// ==========================================
-
-loginForm.addEventListener("submit", async (event) => {
-
+loginForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const button = loginForm.querySelector("button[type='submit']");
@@ -197,11 +201,9 @@ loginForm.addEventListener("submit", async (event) => {
 
     button.disabled = true;
     button.textContent = "Signing in...";
-
     showAuthMessage("");
 
     try {
-
         const { data, error } = await db.auth.signInWithPassword({
             email,
             password
@@ -210,15 +212,12 @@ loginForm.addEventListener("submit", async (event) => {
         if (error) throw error;
 
         currentUser = data.user;
-
         await loadWorkspace();
 
     } catch (error) {
-
         showAuthMessage(error.message, true);
 
     } finally {
-
         button.disabled = false;
         button.innerHTML = 'Sign in <span>→</span>';
     }
@@ -226,15 +225,13 @@ loginForm.addEventListener("submit", async (event) => {
 
 
 // ==========================================
-// LOAD USER WORKSPACE
+// WORKSPACE
 // ==========================================
 
 async function loadWorkspace() {
-
     showScreen("auth");
 
     if (!currentUser) {
-
         const { data, error } = await db.auth.getUser();
 
         if (error || !data.user) {
@@ -246,7 +243,6 @@ async function loadWorkspace() {
     }
 
     try {
-
         const { data: memberships, error: membershipError } = await db
             .from("restaurant_members")
             .select("restaurant_id, role")
@@ -254,8 +250,7 @@ async function loadWorkspace() {
 
         if (membershipError) throw membershipError;
 
-        if (!memberships || memberships.length === 0) {
-
+        if (!memberships?.length) {
             showScreen("onboarding");
             return;
         }
@@ -276,7 +271,6 @@ async function loadWorkspace() {
         openDashboard();
 
     } catch (error) {
-
         console.error("Workspace loading error:", error);
 
         showScreen("auth");
@@ -289,12 +283,8 @@ async function loadWorkspace() {
 }
 
 
-// ==========================================
-// CREATE RESTAURANT
-// ==========================================
-
-document.getElementById("restaurantName").addEventListener("input", (event) => {
-
+// CREATE RESTAURANT SLUG
+document.getElementById("restaurantName").addEventListener("input", event => {
     const slug = event.target.value
         .toLowerCase()
         .trim()
@@ -305,8 +295,8 @@ document.getElementById("restaurantName").addEventListener("input", (event) => {
 });
 
 
-restaurantForm.addEventListener("submit", async (event) => {
-
+// CREATE RESTAURANT
+restaurantForm.addEventListener("submit", async event => {
     event.preventDefault();
 
     const button = restaurantForm.querySelector("button[type='submit']");
@@ -323,7 +313,6 @@ restaurantForm.addEventListener("submit", async (event) => {
     showOnboardingMessage("");
 
     try {
-
         const { data, error } = await db.rpc("create_restaurant", {
             p_name: name,
             p_slug: slug,
@@ -333,22 +322,17 @@ restaurantForm.addEventListener("submit", async (event) => {
         });
 
         if (error) throw error;
-
-        if (!data) {
-            throw new Error("Restaurant creation returned no ID.");
-        }
+        if (!data) throw new Error("Restaurant creation returned no ID.");
 
         notify("Restaurant workspace created successfully.");
 
         await loadWorkspace();
 
     } catch (error) {
-
         console.error("Restaurant creation error:", error);
         showOnboardingMessage(error.message, true);
 
     } finally {
-
         button.disabled = false;
         button.innerHTML = 'Create restaurant workspace <span>→</span>';
     }
@@ -356,11 +340,10 @@ restaurantForm.addEventListener("submit", async (event) => {
 
 
 // ==========================================
-// OPEN DASHBOARD
+// DASHBOARD
 // ==========================================
 
 function openDashboard() {
-
     if (!currentRestaurant || !currentUser) return;
 
     showScreen("dashboard");
@@ -386,23 +369,17 @@ function openDashboard() {
     document.getElementById("restaurantAvatar").textContent =
         restaurantName.charAt(0).toUpperCase();
 
-    document.getElementById("profileName").textContent =
-        userName;
-
+    document.getElementById("profileName").textContent = userName;
     document.getElementById("profileRole").textContent =
         currentRole || "Workspace member";
 
-    document.getElementById("profileInitials").textContent =
-        initials;
-
-    document.getElementById("topAvatar").textContent =
-        initials;
+    document.getElementById("profileInitials").textContent = initials;
+    document.getElementById("topAvatar").textContent = initials;
 
     document.getElementById("pageTitle").innerHTML =
         `Welcome to <em>${escapeHTML(restaurantName)}.</em>`;
 
-    document.getElementById("breadcrumbPage").textContent =
-        "Overview";
+    document.getElementById("breadcrumbPage").textContent = "Overview";
 
     document.getElementById("todayLabel").textContent =
         new Intl.DateTimeFormat("en", {
@@ -419,28 +396,8 @@ function openDashboard() {
 }
 
 
-// ==========================================
-// HTML ESCAPING
-// ==========================================
-
-function escapeHTML(value) {
-
-    return String(value ?? "").replace(/[&<>"']/g, character => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;"
-    })[character]);
-}
-
-
-// ==========================================
 // LOGOUT
-// ==========================================
-
 document.getElementById("logoutBtn").addEventListener("click", async () => {
-
     const { error } = await db.auth.signOut();
 
     if (error) {
@@ -454,6 +411,9 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
 
     menuItems = [];
     menuCategories = [];
+    menuSearch = "";
+    menuCategoryFilter = "all";
+    menuAvailabilityFilter = "all";
 
     loginForm.reset();
     signupForm.reset();
@@ -465,59 +425,48 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
 
 
 // ==========================================
-// DASHBOARD PAGE CONTENT
+// PAGE NAVIGATION
 // ==========================================
 
 const pageCopy = {
-
     "Overview": [
         "Your <em>command center.</em>",
         "Here's what's happening across your restaurant today."
     ],
-
     "Orders": [
         "Order <em>management.</em>",
         "Review incoming orders and keep service moving."
     ],
-
     "Menu": [
         "Your <em>digital menu.</em>",
         "Manage dishes, categories, prices and availability."
     ],
-
     "AI Waiter": [
         "Meet your <em>AI Waiter.</em>",
         "Configure the assistant that helps guests discover your menu."
     ],
-
     "Tables": [
         "Table <em>management.</em>",
         "Manage your restaurant tables and QR experience."
     ],
-
     "Kitchen": [
         "Kitchen <em>display.</em>",
         "Keep every order moving from confirmed to ready."
     ],
-
     "Customers": [
         "Know your <em>guests.</em>",
         "Understand customer activity and returning visitors."
     ],
-
     "Analytics": [
         "Business <em>insights.</em>",
         "Explore revenue, order trends and menu performance."
     ],
-
     "Settings": [
         "Workspace <em>settings.</em>",
         "Manage your restaurant profile and preferences."
     ]
 };
 
-
-// Overview sections already present in your HTML
 const overviewSections = [
     ".demo-notice",
     ".section-heading",
@@ -526,8 +475,6 @@ const overviewSections = [
     ".bottom-grid"
 ];
 
-
-// Create dynamic module container
 const moduleContainer = document.createElement("div");
 moduleContainer.id = "moduleContainer";
 moduleContainer.hidden = true;
@@ -540,9 +487,7 @@ if (footer) {
     pageContent.appendChild(moduleContainer);
 }
 
-
 function showOverview() {
-
     overviewSections.forEach(selector => {
         const element = document.querySelector(selector);
         if (element) element.hidden = false;
@@ -554,9 +499,7 @@ function showOverview() {
     document.getElementById("newOrderBtn").hidden = false;
 }
 
-
 function showModule() {
-
     overviewSections.forEach(selector => {
         const element = document.querySelector(selector);
         if (element) element.hidden = true;
@@ -569,14 +512,9 @@ function showModule() {
 }
 
 
-// ==========================================
-// NAVIGATION
-// ==========================================
-
+// NAVIGATION BUTTONS
 document.querySelectorAll(".nav-item[data-page]").forEach(button => {
-
     button.addEventListener("click", async () => {
-
         const page = button.dataset.page;
 
         document.querySelectorAll(".nav-item[data-page]").forEach(item => {
@@ -584,31 +522,24 @@ document.querySelectorAll(".nav-item[data-page]").forEach(button => {
         });
 
         document.getElementById("breadcrumbPage").textContent = page;
-
-        document.getElementById("pageTitle").innerHTML =
-            pageCopy[page][0];
-
-        document.getElementById("pageSubtitle").textContent =
-            pageCopy[page][1];
+        document.getElementById("pageTitle").innerHTML = pageCopy[page][0];
+        document.getElementById("pageSubtitle").textContent = pageCopy[page][1];
 
         document.getElementById("sidebar").classList.remove("open");
 
         if (page === "Overview") {
-
             showOverview();
 
         } else if (page === "Menu") {
-
             showModule();
             await loadMenu();
 
         } else {
-
             showModule();
 
             moduleContainer.innerHTML = `
                 <div class="menu-empty-state">
-                    <div style="font-size:36px;margin-bottom:15px;">✦</div>
+                    <div class="menu-empty-icon">✦</div>
                     <h2>${escapeHTML(page)} is coming next.</h2>
                     <p>This module will be connected to your restaurant workspace soon.</p>
                 </div>
@@ -617,11 +548,8 @@ document.querySelectorAll(".nav-item[data-page]").forEach(button => {
     });
 });
 
-
 document.querySelectorAll("[data-goto]").forEach(button => {
-
     button.addEventListener("click", () => {
-
         const target = document.querySelector(
             `.nav-item[data-page="${button.dataset.goto}"]`
         );
@@ -632,59 +560,30 @@ document.querySelectorAll("[data-goto]").forEach(button => {
 
 
 // ==========================================
-// MENU — CURRENCY FORMAT
-// ==========================================
-
-function formatPrice(price) {
-
-    const currency = currentRestaurant?.currency || "USD";
-
-    try {
-
-        return new Intl.NumberFormat("en", {
-            style: "currency",
-            currency: currency,
-            maximumFractionDigits: 2
-        }).format(Number(price));
-
-    } catch {
-
-        return `${Number(price).toFixed(2)} ${currency}`;
-    }
-}
-
-
-// ==========================================
 // MENU — LOAD DATA
 // ==========================================
 
 async function loadMenu() {
-
     if (!currentRestaurant) return;
 
     moduleContainer.innerHTML = `
-        <div class="menu-loading">
+        <div class="menu-loading-state">
             <div class="menu-spinner"></div>
             <p>Loading your menu...</p>
         </div>
     `;
 
     try {
-
         const [categoriesResult, itemsResult] = await Promise.all([
-
-            db
-                .from("menu_categories")
+            db.from("menu_categories")
                 .select("*")
                 .eq("restaurant_id", currentRestaurant.id)
                 .order("sort_order", { ascending: true }),
 
-            db
-                .from("menu_items")
+            db.from("menu_items")
                 .select("*")
                 .eq("restaurant_id", currentRestaurant.id)
                 .order("created_at", { ascending: false })
-
         ]);
 
         if (categoriesResult.error) throw categoriesResult.error;
@@ -696,261 +595,275 @@ async function loadMenu() {
         renderMenu();
 
     } catch (error) {
-
         console.error("Menu loading error:", error);
 
         moduleContainer.innerHTML = `
-            <div class="menu-error">
-                <h2>Unable to load your menu.</h2>
+            <div class="menu-error-state">
+                <h2>Unable to load your menu</h2>
                 <p>${escapeHTML(error.message)}</p>
-                <button class="button button-primary" onclick="loadMenu()">
+                <button class="menu-button menu-button-primary" id="retryMenuBtn">
                     Try again
                 </button>
             </div>
         `;
+
+        document.getElementById("retryMenuBtn")
+            ?.addEventListener("click", loadMenu);
     }
 }
 
 
 // ==========================================
-// MENU — RENDER INTERFACE
+// MENU — RENDER
 // ==========================================
 
 function renderMenu() {
+    const availableCount = menuItems.filter(
+        item => item.is_available !== false
+    ).length;
 
-    const availableItems = menuItems.filter(item => item.is_available !== false);
-
-    const featuredItems = menuItems.filter(item => item.is_featured === true);
-
-    const categoryOptions = menuCategories.map(category => `
-        <option value="${escapeHTML(category.id)}">
-            ${escapeHTML(category.name)}
-        </option>
-    `).join("");
+    const featuredCount = menuItems.filter(
+        item => item.is_featured === true
+    ).length;
 
     moduleContainer.innerHTML = `
+        <div class="ros-menu">
 
-        <div class="menu-dashboard">
-
-            <div class="menu-overview-cards">
-
-                <div class="menu-overview-card">
-                    <span>Total dishes</span>
-                    <strong>${menuItems.length}</strong>
-                    <small>Across your menu</small>
+            <div class="ros-menu-top">
+                <div>
+                    <span class="ros-eyebrow">MENU MANAGEMENT</span>
+                    <h2>Your menu</h2>
+                    <p>Keep your dishes, prices and availability up to date.</p>
                 </div>
 
-                <div class="menu-overview-card">
-                    <span>Categories</span>
+                <button class="menu-button menu-button-primary" id="addMenuItemBtn">
+                    <span>＋</span> Add a dish
+                </button>
+            </div>
+
+
+            <div class="ros-menu-stats">
+
+                <article class="ros-stat">
+                    <span class="ros-stat-label">Total dishes</span>
+                    <strong>${menuItems.length}</strong>
+                    <small>Items on your menu</small>
+                </article>
+
+                <article class="ros-stat">
+                    <span class="ros-stat-label">Categories</span>
                     <strong>${menuCategories.length}</strong>
                     <small>Menu sections</small>
-                </div>
+                </article>
 
-                <div class="menu-overview-card">
-                    <span>Available</span>
-                    <strong>${availableItems.length}</strong>
-                    <small>Ready to order</small>
-                </div>
+                <article class="ros-stat">
+                    <span class="ros-stat-label">Available</span>
+                    <strong>${availableCount}</strong>
+                    <small>Ready to be ordered</small>
+                </article>
 
-                <div class="menu-overview-card">
-                    <span>Featured</span>
-                    <strong>${featuredItems.length}</strong>
+                <article class="ros-stat">
+                    <span class="ros-stat-label">Featured</span>
+                    <strong>${featuredCount}</strong>
                     <small>Highlighted dishes</small>
-                </div>
+                </article>
 
             </div>
 
 
-            <div class="menu-management-grid">
+            <section class="ros-menu-section">
 
-                <section class="menu-panel">
-
-                    <div class="menu-panel-heading">
-                        <div>
-                            <span class="menu-eyebrow">MENU ORGANIZATION</span>
-                            <h2>Categories</h2>
-                            <p>Organize your dishes into sections.</p>
-                        </div>
-                    </div>
-
-                    <form id="categoryForm" class="menu-category-form">
-
-                        <input
-                            type="text"
-                            id="categoryName"
-                            placeholder="New category name"
-                            maxlength="60"
-                            required
-                        >
-
-                        <button type="submit" class="button button-primary">
-                            + Add
-                        </button>
-
-                    </form>
-
-                    <div class="menu-category-list">
-
-                        ${menuCategories.length ? menuCategories.map(category => {
-
-                            const count = menuItems.filter(
-                                item => item.category_id === category.id
-                            ).length;
-
-                            return `
-                                <div class="menu-category-row">
-
-                                    <div>
-                                        <strong>${escapeHTML(category.name)}</strong>
-                                        <small>${count} ${count === 1 ? "dish" : "dishes"}</small>
-                                    </div>
-
-                                    <div class="menu-category-actions">
-
-                                        <button
-                                            type="button"
-                                            data-edit-category="${escapeHTML(category.id)}"
-                                            title="Rename category"
-                                        >✎</button>
-
-                                        <button
-                                            type="button"
-                                            data-delete-category="${escapeHTML(category.id)}"
-                                            title="Delete category"
-                                        >×</button>
-
-                                    </div>
-
-                                </div>
-                            `;
-
-                        }).join("") : `
-                            <div class="menu-small-empty">
-                                No categories yet. Create your first category above.
-                            </div>
-                        `}
-
-                    </div>
-
-                </section>
-
-
-                <section class="menu-panel menu-add-panel">
-
-                    <div class="menu-panel-heading">
-                        <div>
-                            <span class="menu-eyebrow">MENU BUILDER</span>
-                            <h2>Add a dish</h2>
-                            <p>Create a new item for your restaurant.</p>
-                        </div>
-                    </div>
-
-                    <button type="button" class="button button-primary menu-add-button" id="addMenuItemBtn">
-                        + Create new dish
-                    </button>
-
-                    <p class="menu-form-note">
-                        Add the dish name, description, price and category.
-                    </p>
-
-                </section>
-
-            </div>
-
-
-            <section class="menu-panel menu-items-panel">
-
-                <div class="menu-items-heading">
-
+                <div class="ros-section-heading">
                     <div>
-                        <span class="menu-eyebrow">YOUR RESTAURANT</span>
-                        <h2>All menu items</h2>
-                        <p>Manage every dish on your menu.</p>
+                        <span class="ros-eyebrow">YOUR CATALOG</span>
+                        <h3>Menu items</h3>
+                        <p>Search, filter and update your restaurant's dishes.</p>
                     </div>
 
-                    <span class="menu-items-count">
-                        ${menuItems.length} ITEMS
+                    <span class="ros-count-pill">
+                        ${menuItems.length} ${menuItems.length === 1 ? "DISH" : "DISHES"}
                     </span>
-
                 </div>
 
 
-                <div class="menu-toolbar">
+                <div class="ros-menu-controls">
 
-                    <input
-                        type="search"
-                        id="menuSearch"
-                        placeholder="Search dishes..."
-                        value="${escapeHTML(menuSearch)}"
-                    >
+                    <label class="ros-search">
+                        <span>⌕</span>
+                        <input
+                            type="search"
+                            id="menuSearch"
+                            placeholder="Search by dish name..."
+                            value="${escapeHTML(menuSearch)}"
+                        >
+                    </label>
 
                     <select id="menuCategoryFilter">
-
                         <option value="all">All categories</option>
 
-                        ${categoryOptions}
+                        ${menuCategories.map(category => `
+                            <option
+                                value="${escapeHTML(category.id)}"
+                                ${menuCategoryFilter === category.id ? "selected" : ""}
+                            >
+                                ${escapeHTML(category.name)}
+                            </option>
+                        `).join("")}
+                    </select>
 
+                    <select id="menuAvailabilityFilter">
+                        <option value="all">All availability</option>
+                        <option value="available"
+                            ${menuAvailabilityFilter === "available" ? "selected" : ""}>
+                            Available
+                        </option>
+                        <option value="unavailable"
+                            ${menuAvailabilityFilter === "unavailable" ? "selected" : ""}>
+                            Unavailable
+                        </option>
                     </select>
 
                 </div>
 
 
-                <div id="menuItemsList" class="menu-items-list"></div>
+                <div id="menuItemsList" class="ros-dish-list"></div>
 
             </section>
 
 
-            <div class="menu-modal" id="menuItemModal" hidden>
+            <section class="ros-menu-section ros-categories-section">
 
-                <div class="menu-modal-backdrop" data-close-modal></div>
+                <div class="ros-section-heading">
+                    <div>
+                        <span class="ros-eyebrow">ORGANIZATION</span>
+                        <h3>Categories</h3>
+                        <p>Group dishes into clear sections guests can browse.</p>
+                    </div>
+                </div>
 
-                <div class="menu-modal-content">
 
-                    <div class="menu-modal-heading">
+                <form id="categoryForm" class="ros-category-create">
+                    <input
+                        type="text"
+                        id="categoryName"
+                        maxlength="60"
+                        placeholder="e.g. Main courses"
+                        required
+                    >
 
+                    <button type="submit" class="menu-button menu-button-dark">
+                        ＋ Add category
+                    </button>
+                </form>
+
+
+                <div class="ros-category-grid">
+
+                    ${menuCategories.length ? menuCategories.map(category => {
+                        const count = menuItems.filter(
+                            item => item.category_id === category.id
+                        ).length;
+
+                        return `
+                            <article class="ros-category-card">
+
+                                <div class="ros-category-mark">▦</div>
+
+                                <div class="ros-category-copy">
+                                    <strong>${escapeHTML(category.name)}</strong>
+                                    <span>${count} ${count === 1 ? "dish" : "dishes"}</span>
+                                </div>
+
+                                <div class="ros-category-actions">
+                                    <button
+                                        type="button"
+                                        data-edit-category="${escapeHTML(category.id)}"
+                                    >Rename</button>
+
+                                    <button
+                                        type="button"
+                                        data-delete-category="${escapeHTML(category.id)}"
+                                    >Delete</button>
+                                </div>
+
+                            </article>
+                        `;
+                    }).join("") : `
+                        <div class="ros-category-empty">
+                            <strong>No categories yet</strong>
+                            <span>Create categories such as Starters, Main courses and Desserts.</span>
+                        </div>
+                    `}
+
+                </div>
+
+            </section>
+
+
+            <div class="ros-menu-modal" id="menuItemModal" hidden>
+
+                <button
+                    class="ros-modal-backdrop"
+                    type="button"
+                    data-close-modal
+                    aria-label="Close form"
+                ></button>
+
+                <section
+                    class="ros-modal-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="menuModalTitle"
+                >
+
+                    <div class="ros-modal-header">
                         <div>
-                            <span class="menu-eyebrow">MENU BUILDER</span>
-                            <h2 id="menuModalTitle">Create a dish</h2>
+                            <span class="ros-eyebrow">MENU BUILDER</span>
+                            <h2 id="menuModalTitle">Add a dish</h2>
+                            <p>Enter the details guests need to know.</p>
                         </div>
 
-                        <button type="button" class="menu-modal-close" data-close-modal>
-                            ×
-                        </button>
-
+                        <button
+                            type="button"
+                            class="ros-modal-close"
+                            data-close-modal
+                            aria-label="Close"
+                        >×</button>
                     </div>
 
 
-                    <form id="menuItemForm">
+                    <form id="menuItemForm" class="ros-dish-form">
 
-                        <label for="itemName">Dish name *</label>
-
-                        <input
-                            type="text"
-                            id="itemName"
-                            maxlength="100"
-                            placeholder="e.g. Truffle Mushroom Pasta"
-                            required
-                        >
-
-
-                        <label for="itemDescription">Description</label>
-
-                        <textarea
-                            id="itemDescription"
-                            rows="3"
-                            maxlength="500"
-                            placeholder="Describe your dish..."
-                        ></textarea>
+                        <div class="ros-field">
+                            <label for="itemName">Dish name <i>*</i></label>
+                            <input
+                                id="itemName"
+                                type="text"
+                                maxlength="100"
+                                placeholder="e.g. Truffle mushroom pasta"
+                                required
+                            >
+                        </div>
 
 
-                        <div class="menu-form-row">
+                        <div class="ros-field">
+                            <label for="itemDescription">Description</label>
+                            <textarea
+                                id="itemDescription"
+                                rows="3"
+                                maxlength="500"
+                                placeholder="A short description of the dish..."
+                            ></textarea>
+                        </div>
 
-                            <div>
-                                <label for="itemPrice">Price *</label>
 
+                        <div class="ros-form-two">
+
+                            <div class="ros-field">
+                                <label for="itemPrice">Price <i>*</i></label>
                                 <input
-                                    type="number"
                                     id="itemPrice"
+                                    type="number"
                                     min="0"
                                     step="0.01"
                                     placeholder="0.00"
@@ -958,73 +871,94 @@ function renderMenu() {
                                 >
                             </div>
 
-                            <div>
+                            <div class="ros-field">
                                 <label for="itemCategory">Category</label>
-
                                 <select id="itemCategory">
-
                                     <option value="">Uncategorized</option>
 
-                                    ${categoryOptions}
-
+                                    ${menuCategories.map(category => `
+                                        <option value="${escapeHTML(category.id)}">
+                                            ${escapeHTML(category.name)}
+                                        </option>
+                                    `).join("")}
                                 </select>
                             </div>
 
                         </div>
 
 
-                        <label for="itemIngredients">Ingredients</label>
-
-                        <input
-                            type="text"
-                            id="itemIngredients"
-                            placeholder="Tomato, basil, mozzarella"
-                        >
-
-                        <small>Separate ingredients with commas.</small>
-
-
-                        <label for="itemAllergens">Allergens</label>
-
-                        <input
-                            type="text"
-                            id="itemAllergens"
-                            placeholder="Milk, gluten, nuts"
-                        >
-
-                        <small>Separate allergens with commas.</small>
-
-
-                        <div class="menu-checkbox-row">
-
-                            <label>
-                                <input type="checkbox" id="itemAvailable" checked>
-                                Available for ordering
+                        <div class="ros-field">
+                            <label for="itemIngredients">
+                                Ingredients <span>Optional</span>
                             </label>
 
-                            <label>
+                            <input
+                                id="itemIngredients"
+                                type="text"
+                                placeholder="Tomato, basil, mozzarella"
+                            >
+
+                            <small>Separate ingredients with commas.</small>
+                        </div>
+
+
+                        <div class="ros-field">
+                            <label for="itemAllergens">
+                                Allergens <span>Optional</span>
+                            </label>
+
+                            <input
+                                id="itemAllergens"
+                                type="text"
+                                placeholder="Milk, gluten, nuts"
+                            >
+
+                            <small>Separate allergens with commas.</small>
+                        </div>
+
+
+                        <div class="ros-form-options">
+
+                            <label class="ros-switch-row">
+                                <input type="checkbox" id="itemAvailable" checked>
+                                <span class="ros-switch"></span>
+
+                                <span>
+                                    <strong>Available for ordering</strong>
+                                    <small>Guests can order this dish.</small>
+                                </span>
+                            </label>
+
+                            <label class="ros-switch-row">
                                 <input type="checkbox" id="itemFeatured">
-                                Featured dish
+                                <span class="ros-switch"></span>
+
+                                <span>
+                                    <strong>Featured dish</strong>
+                                    <small>Highlight this item on your menu.</small>
+                                </span>
                             </label>
 
                         </div>
 
 
-                        <div class="menu-modal-buttons">
+                        <div class="ros-modal-actions">
+                            <button
+                                type="button"
+                                class="menu-button menu-button-light"
+                                data-close-modal
+                            >Cancel</button>
 
-                            <button type="button" class="button button-secondary" data-close-modal>
-                                Cancel
-                            </button>
-
-                            <button type="submit" class="button button-primary" id="saveMenuItemBtn">
-                                Save dish →
-                            </button>
-
+                            <button
+                                type="submit"
+                                class="menu-button menu-button-primary"
+                                id="saveMenuItemBtn"
+                            >Save dish</button>
                         </div>
 
                     </form>
 
-                </div>
+                </section>
 
             </div>
 
@@ -1032,7 +966,6 @@ function renderMenu() {
     `;
 
     renderMenuItems();
-
     attachMenuEvents();
 }
 
@@ -1042,109 +975,123 @@ function renderMenu() {
 // ==========================================
 
 function renderMenuItems() {
-
     const list = document.getElementById("menuItemsList");
-
     if (!list) return;
 
-    let filteredItems = [...menuItems];
+    let filtered = [...menuItems];
 
-    if (menuSearch) {
+    const query = menuSearch.trim().toLowerCase();
 
-        filteredItems = filteredItems.filter(item =>
-            item.name.toLowerCase().includes(menuSearch.toLowerCase())
+    if (query) {
+        filtered = filtered.filter(item =>
+            String(item.name || "").toLowerCase().includes(query) ||
+            String(item.description || "").toLowerCase().includes(query)
         );
     }
 
     if (menuCategoryFilter !== "all") {
-
-        filteredItems = filteredItems.filter(item =>
+        filtered = filtered.filter(item =>
             item.category_id === menuCategoryFilter
         );
     }
 
-    if (filteredItems.length === 0) {
+    if (menuAvailabilityFilter === "available") {
+        filtered = filtered.filter(item => item.is_available !== false);
+    } else if (menuAvailabilityFilter === "unavailable") {
+        filtered = filtered.filter(item => item.is_available === false);
+    }
 
+    if (!filtered.length) {
         list.innerHTML = `
-            <div class="menu-empty-state">
-                <div style="font-size:35px;margin-bottom:12px;">▦</div>
-                <h3>No dishes found</h3>
-                <p>Add a new dish or change your search filters.</p>
+            <div class="ros-no-dishes">
+                <div>⌕</div>
+                <h4>${menuItems.length ? "No matching dishes" : "Your menu is ready for its first dish"}</h4>
+                <p>${menuItems.length
+                    ? "Try changing your search or filters."
+                    : "Add your first dish to start building your restaurant menu."}</p>
+
+                ${menuItems.length ? "" : `
+                    <button class="menu-button menu-button-primary" id="emptyAddDish">
+                        ＋ Add your first dish
+                    </button>
+                `}
             </div>
         `;
+
+        document.getElementById("emptyAddDish")
+            ?.addEventListener("click", () => openMenuItemModal());
 
         return;
     }
 
-    list.innerHTML = filteredItems.map(item => {
-
+    list.innerHTML = filtered.map(item => {
         const category = menuCategories.find(
-            category => category.id === item.category_id
+            cat => cat.id === item.category_id
         );
 
-        const ingredients = Array.isArray(item.ingredients)
-            ? item.ingredients.join(", ")
-            : "";
-
-        const allergens = Array.isArray(item.allergens)
-            ? item.allergens.join(", ")
-            : "";
+        const available = item.is_available !== false;
+        const ingredients = asTextList(item.ingredients);
+        const allergens = asTextList(item.allergens);
 
         return `
+            <article class="ros-dish-card">
 
-            <article class="menu-item-card">
-
-                <div class="menu-item-image">
-
-                    ${
-                        item.image_url
-                            ? `<img src="${escapeHTML(item.image_url)}" alt="${escapeHTML(item.name)}">`
-                            : `<span>✦</span>`
+                <div class="ros-dish-visual">
+                    ${item.image_url
+                        ? `<img src="${escapeHTML(item.image_url)}" alt="${escapeHTML(item.name)}" loading="lazy">`
+                        : `<span>✦</span>`
                     }
-
                 </div>
 
 
-                <div class="menu-item-information">
+                <div class="ros-dish-main">
 
-                    <div class="menu-item-title-row">
+                    <div class="ros-dish-title-line">
+                        <h4>${escapeHTML(item.name)}</h4>
 
-                        <h3>${escapeHTML(item.name)}</h3>
-
-                        ${item.is_featured ? `
-                            <span class="menu-featured-tag">✦ FEATURED</span>
-                        ` : ""}
-
+                        ${item.is_featured
+                            ? '<span class="ros-featured-label">✦ Featured</span>'
+                            : ""
+                        }
                     </div>
 
-                    <span class="menu-item-category">
+                    <span class="ros-dish-category">
                         ${escapeHTML(category?.name || "Uncategorized")}
                     </span>
 
-                    <p>${escapeHTML(item.description || "No description added.")}</p>
+                    <p>
+                        ${escapeHTML(item.description || "No description added yet.")}
+                    </p>
 
-                    ${ingredients ? `
-                        <small><strong>Ingredients:</strong> ${escapeHTML(ingredients)}</small>
-                    ` : ""}
+                    ${(ingredients || allergens) ? `
+                        <div class="ros-dish-meta">
+                            ${ingredients
+                                ? `<span><b>Ingredients</b> ${escapeHTML(ingredients)}</span>`
+                                : ""
+                            }
 
-                    ${allergens ? `
-                        <small><strong>Allergens:</strong> ${escapeHTML(allergens)}</small>
+                            ${allergens
+                                ? `<span><b>Allergens</b> ${escapeHTML(allergens)}</span>`
+                                : ""
+                            }
+                        </div>
                     ` : ""}
 
                 </div>
 
 
-                <div class="menu-item-side">
+                <div class="ros-dish-end">
 
-                    <strong class="menu-item-price">
+                    <strong class="ros-dish-price">
                         ${formatPrice(item.price)}
                     </strong>
 
-                    <span class="menu-availability ${item.is_available ? "available" : "unavailable"}">
-                        ${item.is_available ? "● Available" : "● Unavailable"}
+                    <span class="ros-status ${available ? "is-available" : "is-unavailable"}">
+                        <i></i>
+                        ${available ? "Available" : "Unavailable"}
                     </span>
 
-                    <div class="menu-item-actions">
+                    <div class="ros-dish-actions">
 
                         <button
                             type="button"
@@ -1154,10 +1101,11 @@ function renderMenuItems() {
                         <button
                             type="button"
                             data-toggle-item="${escapeHTML(item.id)}"
-                        >${item.is_available ? "Disable" : "Enable"}</button>
+                        >${available ? "Disable" : "Enable"}</button>
 
                         <button
                             type="button"
+                            class="ros-delete-action"
                             data-delete-item="${escapeHTML(item.id)}"
                         >Delete</button>
 
@@ -1166,9 +1114,7 @@ function renderMenuItems() {
                 </div>
 
             </article>
-
         `;
-
     }).join("");
 }
 
@@ -1178,152 +1124,119 @@ function renderMenuItems() {
 // ==========================================
 
 function attachMenuEvents() {
+    document.getElementById("categoryForm")
+        ?.addEventListener("submit", createCategory);
 
-    const categoryForm = document.getElementById("categoryForm");
+    document.getElementById("menuItemForm")
+        ?.addEventListener("submit", saveMenuItem);
 
-    const itemForm = document.getElementById("menuItemForm");
+    document.getElementById("addMenuItemBtn")
+        ?.addEventListener("click", () => openMenuItemModal());
 
-    const searchInput = document.getElementById("menuSearch");
+    document.getElementById("menuSearch")
+        ?.addEventListener("input", event => {
+            menuSearch = event.target.value;
+            renderMenuItems();
+        });
 
-    const categoryFilter = document.getElementById("menuCategoryFilter");
+    document.getElementById("menuCategoryFilter")
+        ?.addEventListener("change", event => {
+            menuCategoryFilter = event.target.value;
+            renderMenuItems();
+        });
 
-
-    categoryForm.addEventListener("submit", createCategory);
-
-    itemForm.addEventListener("submit", saveMenuItem);
-
-
-    document.getElementById("addMenuItemBtn").addEventListener("click", () => {
-        openMenuItemModal();
-    });
-
-
-    searchInput.addEventListener("input", event => {
-
-        menuSearch = event.target.value;
-
-        renderMenuItems();
-    });
-
-
-    categoryFilter.value = menuCategoryFilter;
-
-    categoryFilter.addEventListener("change", event => {
-
-        menuCategoryFilter = event.target.value;
-
-        renderMenuItems();
-    });
-
+    document.getElementById("menuAvailabilityFilter")
+        ?.addEventListener("change", event => {
+            menuAvailabilityFilter = event.target.value;
+            renderMenuItems();
+        });
 
     moduleContainer.querySelectorAll("[data-close-modal]").forEach(button => {
-
         button.addEventListener("click", closeMenuItemModal);
-
     });
 
-
     moduleContainer.querySelectorAll("[data-edit-category]").forEach(button => {
-
         button.addEventListener("click", () => {
             renameCategory(button.dataset.editCategory);
         });
-
     });
 
-
     moduleContainer.querySelectorAll("[data-delete-category]").forEach(button => {
-
         button.addEventListener("click", () => {
             deleteCategory(button.dataset.deleteCategory);
         });
-
     });
 
-
     moduleContainer.querySelectorAll("[data-edit-item]").forEach(button => {
-
         button.addEventListener("click", () => {
             editMenuItem(button.dataset.editItem);
         });
-
     });
 
-
     moduleContainer.querySelectorAll("[data-delete-item]").forEach(button => {
-
         button.addEventListener("click", () => {
             deleteMenuItem(button.dataset.deleteItem);
         });
-
     });
 
-
     moduleContainer.querySelectorAll("[data-toggle-item]").forEach(button => {
-
         button.addEventListener("click", () => {
             toggleMenuItem(button.dataset.toggleItem);
         });
-
     });
 
+    document.addEventListener("keydown", handleMenuEscape);
 }
 
-
-// ==========================================
-// MENU — CREATE CATEGORY
-// ==========================================
-
-async function createCategory(event) {
-
-    event.preventDefault();
-
-    const input = document.getElementById("categoryName");
-
-    const name = input.value.trim();
-
-    if (!name) return;
-
-    try {
-
-        const { error } = await db
-            .from("menu_categories")
-            .insert({
-
-                restaurant_id: currentRestaurant.id,
-                name,
-                sort_order: menuCategories.length
-
-            });
-
-        if (error) throw error;
-
-        notify("Category created successfully.");
-
-        await loadMenu();
-
-    } catch (error) {
-
-        console.error("Category creation error:", error);
-
-        notify("Unable to create category: " + error.message);
+function handleMenuEscape(event) {
+    if (event.key === "Escape") {
+        closeMenuItemModal();
     }
 }
 
 
 // ==========================================
-// MENU — RENAME CATEGORY
+// MENU — CATEGORY MANAGEMENT
 // ==========================================
 
-async function renameCategory(categoryId) {
+async function createCategory(event) {
+    event.preventDefault();
 
+    const input = document.getElementById("categoryName");
+    const name = input.value.trim();
+
+    if (!name) return;
+
+    try {
+        const { error } = await db.from("menu_categories").insert({
+            restaurant_id: currentRestaurant.id,
+            name,
+            sort_order: menuCategories.length
+        });
+
+        if (error) throw error;
+
+        notify("Category created successfully.");
+        await loadMenu();
+
+    } catch (error) {
+        console.error("Category creation error:", error);
+        notify("Unable to create category: " + error.message);
+    }
+}
+
+
+async function renameCategory(categoryId) {
     const category = menuCategories.find(
         item => item.id === categoryId
     );
 
     if (!category) return;
 
-    const newName = prompt("Enter the new category name:", category.name);
+    const newName = prompt(
+        "Enter the new category name:",
+        category.name
+    );
 
     if (newName === null) return;
 
@@ -1333,36 +1246,24 @@ async function renameCategory(categoryId) {
     }
 
     try {
-
-        const { error } = await db
-            .from("menu_categories")
-            .update({
-                name: newName.trim()
-            })
+        const { error } = await db.from("menu_categories")
+            .update({ name: newName.trim() })
             .eq("id", categoryId)
             .eq("restaurant_id", currentRestaurant.id);
 
         if (error) throw error;
 
         notify("Category updated.");
-
         await loadMenu();
 
     } catch (error) {
-
         console.error("Category update error:", error);
-
         notify("Unable to update category: " + error.message);
     }
 }
 
 
-// ==========================================
-// MENU — DELETE CATEGORY
-// ==========================================
-
 async function deleteCategory(categoryId) {
-
     const category = menuCategories.find(
         item => item.id === categoryId
     );
@@ -1374,9 +1275,7 @@ async function deleteCategory(categoryId) {
     );
 
     if (linkedItems.length > 0) {
-
         notify("Move or delete this category's dishes first.");
-
         return;
     }
 
@@ -1387,50 +1286,46 @@ async function deleteCategory(categoryId) {
     if (!confirmed) return;
 
     try {
-
-        const { error } = await db
-            .from("menu_categories")
+        const { error } = await db.from("menu_categories")
             .delete()
             .eq("id", categoryId)
             .eq("restaurant_id", currentRestaurant.id);
 
         if (error) throw error;
 
-        notify("Category deleted.");
+        if (menuCategoryFilter === categoryId) {
+            menuCategoryFilter = "all";
+        }
 
+        notify("Category deleted.");
         await loadMenu();
 
     } catch (error) {
-
         console.error("Category deletion error:", error);
-
         notify("Unable to delete category: " + error.message);
     }
 }
 
 
 // ==========================================
-// MENU — OPEN ITEM MODAL
+// MENU — DISH MODAL
 // ==========================================
 
 function openMenuItemModal(item = null) {
-
     editingMenuItem = item;
 
     const modal = document.getElementById("menuItemModal");
-
     const form = document.getElementById("menuItemForm");
 
     form.reset();
 
     document.getElementById("menuModalTitle").textContent =
-        item ? "Edit dish" : "Create a dish";
+        item ? "Edit dish" : "Add a dish";
 
     document.getElementById("saveMenuItemBtn").textContent =
-        item ? "Save changes →" : "Save dish →";
+        item ? "Save changes" : "Save dish";
 
     if (item) {
-
         document.getElementById("itemName").value = item.name || "";
 
         document.getElementById("itemDescription").value =
@@ -1443,14 +1338,10 @@ function openMenuItemModal(item = null) {
             item.category_id || "";
 
         document.getElementById("itemIngredients").value =
-            Array.isArray(item.ingredients)
-                ? item.ingredients.join(", ")
-                : "";
+            asTextList(item.ingredients);
 
         document.getElementById("itemAllergens").value =
-            Array.isArray(item.allergens)
-                ? item.allergens.join(", ")
-                : "";
+            asTextList(item.allergens);
 
         document.getElementById("itemAvailable").checked =
             item.is_available !== false;
@@ -1459,21 +1350,16 @@ function openMenuItemModal(item = null) {
             item.is_featured === true;
 
     } else {
-
         document.getElementById("itemAvailable").checked = true;
         document.getElementById("itemFeatured").checked = false;
     }
 
     modal.hidden = false;
+    document.getElementById("itemName").focus();
 }
 
 
-// ==========================================
-// MENU — CLOSE ITEM MODAL
-// ==========================================
-
 function closeMenuItemModal() {
-
     const modal = document.getElementById("menuItemModal");
 
     if (modal) modal.hidden = true;
@@ -1482,31 +1368,26 @@ function closeMenuItemModal() {
 }
 
 
-// ==========================================
-// MENU — EDIT ITEM
-// ==========================================
-
 function editMenuItem(itemId) {
-
     const item = menuItems.find(
         item => item.id === itemId
     );
 
-    if (!item) return;
-
-    openMenuItemModal(item);
+    if (item) openMenuItemModal(item);
 }
 
 
 // ==========================================
-// MENU — CREATE OR UPDATE ITEM
+// MENU — SAVE DISH
 // ==========================================
 
 async function saveMenuItem(event) {
-
     event.preventDefault();
 
     const button = document.getElementById("saveMenuItemBtn");
+
+    // Keep a reference before closing the modal.
+    const itemBeingEdited = editingMenuItem;
 
     const name = document.getElementById("itemName").value.trim();
 
@@ -1514,7 +1395,8 @@ async function saveMenuItem(event) {
 
     const price = Number(document.getElementById("itemPrice").value);
 
-    const categoryId = document.getElementById("itemCategory").value || null;
+    const categoryId =
+        document.getElementById("itemCategory").value || null;
 
     const ingredients = document.getElementById("itemIngredients").value
         .split(",")
@@ -1526,10 +1408,11 @@ async function saveMenuItem(event) {
         .map(value => value.trim())
         .filter(Boolean);
 
-    const isAvailable = document.getElementById("itemAvailable").checked;
+    const isAvailable =
+        document.getElementById("itemAvailable").checked;
 
-    const isFeatured = document.getElementById("itemFeatured").checked;
-
+    const isFeatured =
+        document.getElementById("itemFeatured").checked;
 
     if (!name) {
         notify("Please enter a dish name.");
@@ -1541,9 +1424,7 @@ async function saveMenuItem(event) {
         return;
     }
 
-
     const itemData = {
-
         restaurant_id: currentRestaurant.id,
         category_id: categoryId,
         name,
@@ -1553,69 +1434,54 @@ async function saveMenuItem(event) {
         allergens,
         is_available: isAvailable,
         is_featured: isFeatured
-
     };
-
 
     button.disabled = true;
     button.textContent = "Saving...";
 
-
     try {
-
         let result;
 
-        if (editingMenuItem) {
-
-            result = await db
-                .from("menu_items")
+        if (itemBeingEdited) {
+            result = await db.from("menu_items")
                 .update(itemData)
-                .eq("id", editingMenuItem.id)
+                .eq("id", itemBeingEdited.id)
                 .eq("restaurant_id", currentRestaurant.id);
-
         } else {
-
-            result = await db
-                .from("menu_items")
-                .insert(itemData);
-
+            result = await db.from("menu_items").insert(itemData);
         }
 
         if (result.error) throw result.error;
 
+        closeMenuItemModal();
+
         notify(
-            editingMenuItem
+            itemBeingEdited
                 ? "Dish updated successfully."
                 : "Dish added successfully."
         );
 
-        closeMenuItemModal();
-
         await loadMenu();
 
     } catch (error) {
-
         console.error("Menu item save error:", error);
-
         notify("Unable to save dish: " + error.message);
 
     } finally {
-
         button.disabled = false;
 
-        button.textContent = editingMenuItem
-            ? "Save changes →"
-            : "Save dish →";
+        button.textContent = itemBeingEdited
+            ? "Save changes"
+            : "Save dish";
     }
 }
 
 
 // ==========================================
-// MENU — DELETE ITEM
+// MENU — DELETE DISH
 // ==========================================
 
 async function deleteMenuItem(itemId) {
-
     const item = menuItems.find(
         item => item.id === itemId
     );
@@ -1629,9 +1495,7 @@ async function deleteMenuItem(itemId) {
     if (!confirmed) return;
 
     try {
-
-        const { error } = await db
-            .from("menu_items")
+        const { error } = await db.from("menu_items")
             .delete()
             .eq("id", itemId)
             .eq("restaurant_id", currentRestaurant.id);
@@ -1639,13 +1503,10 @@ async function deleteMenuItem(itemId) {
         if (error) throw error;
 
         notify("Dish deleted.");
-
         await loadMenu();
 
     } catch (error) {
-
         console.error("Menu item deletion error:", error);
-
         notify("Unable to delete dish: " + error.message);
     }
 }
@@ -1656,19 +1517,18 @@ async function deleteMenuItem(itemId) {
 // ==========================================
 
 async function toggleMenuItem(itemId) {
-
     const item = menuItems.find(
         item => item.id === itemId
     );
 
     if (!item) return;
 
-    try {
+    const wasAvailable = item.is_available !== false;
 
-        const { error } = await db
-            .from("menu_items")
+    try {
+        const { error } = await db.from("menu_items")
             .update({
-                is_available: !item.is_available
+                is_available: !wasAvailable
             })
             .eq("id", itemId)
             .eq("restaurant_id", currentRestaurant.id);
@@ -1676,7 +1536,7 @@ async function toggleMenuItem(itemId) {
         if (error) throw error;
 
         notify(
-            item.is_available
+            wasAvailable
                 ? "Dish marked unavailable."
                 : "Dish is now available."
         );
@@ -1684,9 +1544,7 @@ async function toggleMenuItem(itemId) {
         await loadMenu();
 
     } catch (error) {
-
         console.error("Availability update error:", error);
-
         notify("Unable to update availability: " + error.message);
     }
 }
@@ -1697,44 +1555,27 @@ async function toggleMenuItem(itemId) {
 // ==========================================
 
 document.getElementById("mobileMenu").addEventListener("click", () => {
-
     document.getElementById("sidebar").classList.toggle("open");
-
 });
-
 
 document.getElementById("newOrderBtn").addEventListener("click", () => {
-
     notify("Order management will be connected next.");
-
 });
-
 
 document.getElementById("dateButton").addEventListener("click", () => {
-
     notify("You're viewing today's dashboard.");
-
 });
-
 
 document.getElementById("exploreBtn").addEventListener("click", () => {
-
     document.querySelector('.nav-item[data-page="AI Waiter"]').click();
-
 });
-
 
 document.getElementById("revenueRange").addEventListener("change", event => {
-
     notify(`Selected range: ${event.target.value}`);
-
 });
 
-
 document.querySelector(".restaurant-switcher").addEventListener("click", () => {
-
     notify("Multiple restaurant switching is coming soon.");
-
 });
 
 
@@ -1743,33 +1584,26 @@ document.querySelector(".restaurant-switcher").addEventListener("click", () => {
 // ==========================================
 
 async function initializeApp() {
-
     showScreen("auth");
 
     const { data, error } = await db.auth.getSession();
 
     if (error) {
-
-        showAuthMessage("Unable to check your session. Please sign in.", true);
-
+        showAuthMessage(
+            "Unable to check your session. Please sign in.",
+            true
+        );
         return;
     }
 
     if (data.session) {
-
         currentUser = data.session.user;
-
         await loadWorkspace();
-
     } else {
-
         showScreen("auth");
     }
 }
 
 
-// ==========================================
 // START APPLICATION
-// ==========================================
-
 initializeApp();
